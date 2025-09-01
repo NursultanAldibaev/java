@@ -1,12 +1,11 @@
 package tracker.controllers;
 
 import tracker.model.*;
+
 import java.util.*;
 
 /**
- * Менеджер задач, хранящий задачи в оперативной памяти.
- * Управляет созданием, обновлением, удалением и получением задач, эпиков и подзадач.
- * Также взаимодействует с {@link HistoryManager} для хранения истории просмотров.
+ * Менеджер задач в памяти. Добавлено: синхронизация удаления с историей.
  */
 public class InMemoryTaskManager implements TaskManager {
     private int nextId = 1;
@@ -59,22 +58,29 @@ public class InMemoryTaskManager implements TaskManager {
     @Override
     public void updateSubtask(Subtask subtask) {
         subtasks.put(subtask.getId(), subtask);
-        updateEpicStatus(epics.get(subtask.getEpicId()));
+        Epic epic = epics.get(subtask.getEpicId());
+        if (epic != null) {
+            updateEpicStatus(epic);
+        }
     }
 
     @Override
     public void deleteTaskById(int id) {
         tasks.remove(id);
+        historyManager.remove(id); // удалить из истории
     }
 
     @Override
     public void deleteEpicById(int id) {
         Epic epic = epics.remove(id);
         if (epic != null) {
-            for (int subId : epic.getSubtaskIds()) {
+            // удалить все подзадачи эпика
+            for (int subId : new ArrayList<>(epic.getSubtaskIds())) {
                 subtasks.remove(subId);
+                historyManager.remove(subId); // удалить подзадачу из истории
             }
         }
+        historyManager.remove(id); // удалить сам эпик из истории
     }
 
     @Override
@@ -87,15 +93,23 @@ public class InMemoryTaskManager implements TaskManager {
                 updateEpicStatus(epic);
             }
         }
+        historyManager.remove(id); // удалить подзадачу из истории
     }
 
     @Override
     public void deleteTasks() {
+        // при полном удалении — очистить и историю соответствующих задач
+        for (Integer id : tasks.keySet()) {
+            historyManager.remove(id);
+        }
         tasks.clear();
     }
 
     @Override
     public void deleteSubtasks() {
+        for (Subtask st : subtasks.values()) {
+            historyManager.remove(st.getId());
+        }
         for (Epic epic : epics.values()) {
             epic.clearSubtasks();
             updateEpicStatus(epic);
@@ -105,6 +119,13 @@ public class InMemoryTaskManager implements TaskManager {
 
     @Override
     public void deleteEpics() {
+        // удалить из истории все эпики и их подзадачи
+        for (Epic epic : epics.values()) {
+            historyManager.remove(epic.getId());
+        }
+        for (Subtask st : subtasks.values()) {
+            historyManager.remove(st.getId());
+        }
         epics.clear();
         subtasks.clear();
     }
@@ -151,7 +172,8 @@ public class InMemoryTaskManager implements TaskManager {
         List<Subtask> result = new ArrayList<>();
         if (epic != null) {
             for (Integer subId : epic.getSubtaskIds()) {
-                result.add(subtasks.get(subId));
+                Subtask st = subtasks.get(subId);
+                if (st != null) result.add(st);
             }
         }
         return result;
@@ -162,12 +184,8 @@ public class InMemoryTaskManager implements TaskManager {
         return historyManager.getHistory();
     }
 
-    /**
-     * Обновляет статус эпика на основе статусов его подзадач.
-     * NEW — если все подзадачи новые, DONE — если все завершены, иначе IN_PROGRESS.
-     *
-     * @param epic эпик, для которого нужно обновить статус
-     */
+    /* ================= Вспомогательные методы ================= */
+
     private void updateEpicStatus(Epic epic) {
         List<Integer> subtaskIds = epic.getSubtaskIds();
         if (subtaskIds.isEmpty()) {
@@ -193,12 +211,6 @@ public class InMemoryTaskManager implements TaskManager {
         }
     }
 
-    /**
-     * Генерирует уникальный идентификатор задачи.
-     * Используется только внутри класса.
-     *
-     * @return уникальный ID
-     */
     private int generateId() {
         return nextId++;
     }
