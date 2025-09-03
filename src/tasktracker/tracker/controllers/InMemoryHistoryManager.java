@@ -1,52 +1,33 @@
-package tracker.controllers;
+package service;
 
-import tracker.model.Task;
+import model.Task;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
-/**
- * Хранение истории просмотров без ограничения размера.
- * Реализация: двусвязный список + HashMap<id, Node> для O(1) вставки/удаления.
- */
 public class InMemoryHistoryManager implements HistoryManager {
 
-    /** Узел двусвязного списка. */
-    private static class Node {
-        Task task;
-        Node prev;
-        Node next;
-
-        Node(Task task) {
-            this.task = task;
-        }
-    }
-
-    /** Быстрый доступ к узлу по id задачи. */
-    private final Map<Integer, Node> nodesById = new HashMap<>();
-    /** Голова/хвост двусвязного списка. */
+    private final Map<Integer, Node> nodeMap = new HashMap<>();
     private Node head;
     private Node tail;
 
     @Override
     public void add(Task task) {
-        if (task == null) return;
-
-        // если задача уже была в истории — удаляем старый узел
-        Node existing = nodesById.remove(task.getId());
-        if (existing != null) {
-            removeNode(existing);
+        if (task == null) {
+            return;
         }
 
-        // добавляем новый узел в конец
+        // если уже есть в истории — удаляем старую запись
+        if (nodeMap.containsKey(task.getId())) {
+            remove(task.getId());
+        }
+
+        // добавляем в конец списка
         linkLast(task);
     }
 
     @Override
     public void remove(int id) {
-        Node node = nodesById.remove(id);
+        Node node = nodeMap.remove(id);
         if (node != null) {
             removeNode(node);
         }
@@ -54,32 +35,29 @@ public class InMemoryHistoryManager implements HistoryManager {
 
     @Override
     public List<Task> getHistory() {
-        List<Task> result = new ArrayList<>();
-        Node cur = head;
-        while (cur != null) {
-            result.add(cur.task);
-            cur = cur.next;
+        List<Task> history = new ArrayList<>();
+        Node current = head;
+        while (current != null) {
+            history.add(current.task);
+            current = current.next;
         }
-        return result;
+        return history;
     }
 
-    /* ================= Внутренние операции списка ================= */
+    // ======================= внутренние методы =======================
 
-    /** Добавить задачу в конец списка и зарегистрировать узел в карте. */
     private void linkLast(Task task) {
-        Node node = new Node(task);
+        Node newNode = new Node(task);
         if (tail == null) {
-            head = node;
-            tail = node;
+            head = newNode;
         } else {
-            tail.next = node;
-            node.prev = tail;
-            tail = node;
+            tail.next = newNode;
+            newNode.prev = tail;
         }
-        nodesById.put(task.getId(), node);
+        tail = newNode;
+        nodeMap.put(task.getId(), newNode);
     }
 
-    /** Удалить узел из двусвязного списка. */
     private void removeNode(Node node) {
         Node prev = node.prev;
         Node next = node.next;
@@ -95,9 +73,15 @@ public class InMemoryHistoryManager implements HistoryManager {
         } else {
             tail = prev;
         }
+    }
 
-        // на всякий случай разорвём ссылки
-        node.prev = null;
-        node.next = null;
+    private static class Node {
+        Task task;
+        Node prev;
+        Node next;
+
+        Node(Task task) {
+            this.task = task;
+        }
     }
 }

@@ -1,18 +1,13 @@
-package tracker.controllers;
+package service;
 
-import tracker.model.Task;
+import model.Task;
+
 import java.util.List;
 
-/**
- * Интерфейс для управления историей просмотров задач.
- */
 public interface HistoryManager {
-    /** Добавить задачу в историю (последний просмотр должен быть в конце). */
     void add(Task task);
 
-    /** Удалить задачу из истории по id (используется при удалении задач/эпиков/подзадач). */
-    void remove(int id);
+    void remove(int id); // новый метод для удаления задачи из истории
 
-    /** Получить историю просмотров в порядке обращений. */
     List<Task> getHistory();
 }
